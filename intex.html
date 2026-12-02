@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tęczowy Most — Wirtualny Cmentarz Zwierząt</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #111317;
+      --surface: #1a1d24;
+      --surface-hover: #222630;
+      --border: #2c313d;
+      --text: #f3efe6;
+      --text-muted: #9da3b0;
+      --gold: #f5b942;
+      --gold-soft: rgba(245, 185, 66, 0.15);
+      --radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top center, #1b202b 0%, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.6;
+    }
+
+    header {
+      text-align: center;
+      padding: 48px 20px 32px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(17, 19, 23, 0.7);
+    }
+
+    header h1 {
+      font-size: clamp(1.8rem, 4vw, 2.6rem);
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      margin-bottom: 10px;
+      color: #fff8eb;
+    }
+
+    header p {
+      color: var(--text-muted);
+      max-width: 600px;
+      margin: 0 auto 24px;
+      font-size: 1.05rem;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      max-width: 720px;
+      margin: 0 auto;
+    }
+
+    .search-input {
+      flex: 1;
+      min-width: 220px;
+      padding: 12px 16px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .search-input:focus {
+      border-color: var(--gold);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 22px;
+      border-radius: 999px;
+      border: none;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.15s, background 0.2s, box-shadow 0.2s, opacity 0.2s;
+    }
+
+    .btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #f5b942, #d48b28);
+      color: #1a1408;
+      box-shadow: 0 4px 18px rgba(245, 185, 66, 0.25);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      box-shadow: 0 6px 24px rgba(245, 185, 66, 0.4);
+    }
+
+    .btn-secondary {
+      background: var(--surface-hover);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      border-color: var(--gold);
+    }
+
+    main {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 36px 20px 60px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 24px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .card:hover {
+      transform: translateY(-4px);
+      border-color: rgba(245, 185, 66, 0.4);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+    }
+
+    .card-img-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #0d0f13;
+      overflow: hidden;
+      cursor: pointer;
+    }
+
+    .card-img-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .candle-badge {
+      position: absolute;
+      bottom: 12px;
+      right: 12px;
+      background: rgba(17, 19, 23, 0.85);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(245, 185, 66, 0.4);
+      color: var(--gold);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .card-body {
+      padding: 18px 20px 20px;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+    }
+
+    .pet-name {
+      font-size: 1.35rem;
+      font-weight: 600;
+      color: #fff8eb;
+      margin-bottom: 4px;
+    }
+
+    .pet-dates {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+
+    .pet-epitaph {
+      font-size: 0.92rem;
+      color: #c9cdd6;
+      font-style: italic;
+      margin-bottom: 18px;
+      flex: 1;
+    }
+
+    .card-actions {
+      display: flex;
+      gap: 10px;
+    }
+
+    .card-actions .btn {
+      flex: 1;
+      padding: 10px 12px;
+      font-size: 0.88rem;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 60px 20px;
+      color: var(--text-muted);
+      grid-column: 1 / -1;
+    }
+
+    /* Animowana świeczka CSS */
+    .candle-icon {
+      position: relative;
+      width: 24px;
+      height: 44px;
+      margin: 0 auto;
+    }
+
+    .candle-flame {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 12px;
+      height: 18px;
+      background: radial-gradient(ellipse at bottom, #fff7cc 0%, #ffb703 55%, #fb8500 100%);
+      border-radius: 50% 50% 35% 35%;
+      box-shadow: 0 0 14px 4px rgba(255, 183, 3, 0.55);
+      animation: flicker 1.6s infinite alternate ease-in-out;
+      transform-origin: bottom center;
+    }
+
+    .candle-wick {
+      position: absolute;
+      top: 17px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 2px;
+      height: 5px;
+      background: #333;
+    }
+
+    .candle-wax {
+      position: absolute;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 18px;
+      height: 23px;
+      background: linear-gradient(to right, #f5eedc, #dcd1b8);
+      border-radius: 3px 3px 2px 2px;
+    }
+
+    @keyframes flicker {
+      0%   { transform: translateX(-50%) scale(1) rotate(-2deg); opacity: 0.95; }
+      50%  { transform: translateX(-50%) scale(1.06, 0.95) rotate(2deg); opacity: 1; }
+      100% { transform: translateX(-50%) scale(0.96, 1.04) rotate(-1deg); opacity: 0.9; }
+    }
+
+    /* Modale */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(8, 10, 14, 0.8);
+      backdrop-filter: blur(5px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 100;
+      overflow-y: auto;
+    }
+
+    .modal-overlay.open {
+      display: flex;
+    }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      width: 100%;
+      max-width: 580px;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 28px;
+      position: relative;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    .modal-close {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 1.5rem;
+      cursor: pointer;
+      line-height: 1;
+      padding: 4px 8px;
+    }
+
+    .modal-close:hover {
+      color: var(--text);
+    }
+
+    .modal h2 {
+      margin-bottom: 18px;
+      font-size: 1.45rem;
+      color: #fff8eb;
+    }
+
+    .form-group {
+      margin-bottom: 16px;
+    }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    input[type="text"],
+    input[type="date"],
+    input[type="file"],
+    textarea {
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #12141a;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.95rem;
+      outline: none;
+    }
+
+    input:focus, textarea:focus {
+      border-color: var(--gold);
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 80px;
+    }
+
+    .photo-preview {
+      margin-top: 10px;
+      width: 100%;
+      max-height: 180px;
+      object-fit: cover;
+      border-radius: 10px;
+      display: none;
+      border: 1px solid var(--border);
+    }
+
+    .candle-mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .mode-option {
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #12141a;
+      color: var(--text-muted);
+      text-align: center;
+      cursor: pointer;
+      font-weight: 500;
+      font-size: 0.9rem;
+      transition: all 0.2s;
+    }
+
+    .mode-option.active {
+      border-color: var(--gold);
+      background: var(--gold-soft);
+      color: var(--gold);
+    }
+
+    .detail-header {
+      display: flex;
+      gap: 18px;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+
+    .detail-header img {
+      width: 96px;
+      height: 96px;
+      border-radius: 14px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+    }
+
+    .candles-section-title {
+      font-size: 1rem;
+      color: var(--gold);
+      margin: 22px 0 12px;
+      border-top: 1px solid var(--border);
+      padding-top: 18px;
+    }
+
+    .candles-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 12px;
+    }
+
+    .candle-card {
+      background: #12141a;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 12px;
+      text-align: center;
+    }
+
+    .candle-author {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #fff8eb;
+      margin-top: 8px;
+    }
+
+    .candle-msg {
+      font-size: 0.83rem;
+      color: #c9cdd6;
+      margin-top: 6px;
+      word-wrap: break-word;
+    }
+
+    .candle-date {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+
+    @media (max-width: 520px) {
+      .form-row { grid-template-columns: 1fr; }
+      .detail-header { flex-direction: column; text-align: center; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>🐾 Tęczowy Most</h1>
+    <p>Miejsce cichej pamięci o naszych najwierniejszych przyjaciołach. Dodaj wspomnienie o swoim pupilu lub zapal wirtualną świeczkę.</p>
+    <div class="toolbar">
+      <input type="text" id="searchInput" class="search-input" placeholder="Szukaj po imieniu zwierzaka..." />
+      <button class="btn btn-primary" id="openAddPetBtn">+ Dodaj pupila</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="petsGrid" class="grid">
+      <div class="empty-state">Wczytywanie wspomnień...</div>
+    </div>
+  </main>
+
+  <!-- Modal: Dodaj zwierzaka -->
+  <div id="addPetModal" class="modal-overlay">
+    <div class="modal">
+      <button class="modal-close" data-close="addPetModal">&times;</button>
+      <h2>Dodaj wspomnienie o pupilu</h2>
+      <form id="addPetForm">
+        <div class="form-group">
+          <label for="petName">Imię zwierzaka *</label>
+          <input type="text" id="petName" required placeholder="np. Burek, Mruczek" maxlength="40" />
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="petBirth">Data narodzin (opcjonalnie)</label>
+            <input type="date" id="petBirth" />
+          </div>
+          <div class="form-group">
+            <label for="petDeath">Data odejścia *</label>
+            <input type="date" id="petDeath" required />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="petPhoto">Zdjęcie zwierzaka *</label>
+          <input type="file" id="petPhoto" accept="image/*" required />
+          <img id="photoPreview" class="photo-preview" alt="Podgląd zdjęcia" />
+        </div>
+
+        <div class="form-group">
+          <label for="petEpitaph">Krótkie wspomnienie (opcjonalnie)</label>
+          <textarea id="petEpitaph" maxlength="220" placeholder="Na zawsze pozostaniesz w naszych sercach..."></textarea>
+        </div>
+
+        <button type="submit" id="savePetBtn" class="btn btn-primary" style="width: 100%;">Stwórz miejsce pamięci</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Szczegóły zwierzaka i zapalanie świeczki -->
+  <div id="petDetailModal" class="modal-overlay">
+    <div class="modal">
+      <button class="modal-close" data-close="petDetailModal">&times;</button>
+      <div id="detailContent"></div>
+
+      <form id="lightCandleForm" style="margin-top: 20px; background: #151820; padding: 18px; border-radius: 12px; border: 1px solid var(--border);">
+        <h3 style="margin-bottom: 12px; font-size: 1.05rem; color: #fff8eb;">🕯️ Zapal wirtualną świeczkę</h3>
+
+        <div class="candle-mode-switch">
+          <div class="mode-option active" data-mode="only">Sama świeczka</div>
+          <div class="mode-option" data-mode="message">Świeczka z wiadomością</div>
+        </div>
+
+        <div class="form-group">
+          <label for="candleAuthor">Twoje imię (opcjonalnie)</label>
+          <input type="text" id="candleAuthor" maxlength="35" placeholder="np. Ania (zostaw puste, by być anonimowym)" />
+        </div>
+
+        <div class="form-group" id="candleMessageGroup" style="display: none;">
+          <label for="candleMessage">Twoja wiadomość</label>
+          <textarea id="candleMessage" maxlength="200" placeholder="Napisz kilka ciepłych słów..."></textarea>
+        </div>
+
+        <button type="submit" id="saveCandleBtn" class="btn btn-primary" style="width: 100%;">Zapal świeczkę</button>
+      </form>
+
+      <div id="candlesListSection"></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // KONFIGURACJA BAZY DANYCH SUPABASE
+    // Wklej swoje dane z Supabase (Project Settings -> API), żeby wszyscy
+    // odwiedzający widzieli te same zwierzaki i świeczki:
+    // =========================================================================
+    const SUPABASE_URL = 'TUTAJ_WKLEJ_PROJECT_URL';
+    const SUPABASE_KEY = 'TUTAJ_WKLEJ_ANON_LUB_PUBLISHABLE_KEY';
+
+    const useSupabase =
+      SUPABASE_URL.startsWith('https://') &&
+      !SUPABASE_URL.includes('TUTAJ_') &&
+      !SUPABASE_KEY.includes('TUTAJ_');
+
+    const sb = useSupabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+    const STORAGE_KEY = 'teczowy_most_pets_v2';
+
+    function createPlaceholderAvatar(emoji, bg1, bg2) {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="${bg1}"/><stop offset="100%" stop-color="${bg2}"/>
+        </linearGradient></defs>
+        <rect width="400" height="300" fill="url(#g)"/>
+        <text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-size="110">${emoji}</text>
+      </svg>`;
+      return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+    }
+
+    const DEFAULT_PETS = [
+      {
+        id: 'sample-1',
+        name: 'Burek',
+        birth_date: '2011-05-14',
+        death_date: '2024-10-03',
+        epitaph: 'Najwierniejszy przyjaciel i miłośnik długich spacerów po lesie.',
+        photo: createPlaceholderAvatar('🐕', '#2b3240', '#191d26'),
+        created_at: '2024-10-04T10:00:00Z',
+        candles: [
+          { id: 'c1', author: 'Kasia', message: 'Biegaj szczęśliwy za Tęczowym Mostem!', created_at: '2024-10-04T12:00:00Z' },
+          { id: 'c2', author: 'Anonim', message: '', created_at: '2024-11-12T15:00:00Z' }
+        ]
+      },
+      {
+        id: 'sample-2',
+        name: 'Luna',
+        birth_date: '2014-08-20',
+        death_date: '2025-01-19',
+        epitaph: 'Twoje mruczenie zawsze uspokajało cały dom. Bardzo tęsknimy.',
+        photo: createPlaceholderAvatar('🐈', '#352b3b', '#1c1821'),
+        created_at: '2025-01-20T09:00:00Z',
+        candles: [
+          { id: 'c3', author: 'Marek', message: 'Śpij spokojnie, maleńka.', created_at: '2025-01-20T14:00:00Z' }
+        ]
+      }
+    ];
+
+    let pets = [];
+    let activePetId = null;
+    let candleMode = 'only';
+    let uploadedPhotoData = '';
+
+    async function loadPets() {
+      if (useSupabase) {
+        const { data, error } = await sb
+          .from('pets')
+          .select('*, candles(*)')
+          .order('created_at', { ascending: false });
+
+        if (error) {
+          console.error(error);
+          document.getElementById('petsGrid').innerHTML =
+            `<div class="empty-state">Błąd połączenia z bazą danych. Sprawdź konfigurację Supabase.</div>`;
+          return;
+        }
+
+        pets = (data || []).map(pet => ({
+          ...pet,
+          candles: (pet.candles || []).sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+        }));
+      } else {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_PETS));
+            pets = [...DEFAULT_PETS];
+          } else {
+            pets = JSON.parse(raw);
+          }
+        } catch {
+          pets = [...DEFAULT_PETS];
+        }
+      }
+      renderGrid(document.getElementById('searchInput').value);
+    }
+
+    function saveLocalPets() {
+      if (!useSupabase) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(pets));
+      }
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text || '';
+      return div.innerHTML;
+    }
+
+    function formatDate(iso) {
+      if (!iso) return '?';
+      const [y, m, d] = iso.split('-');
+      return d && m && y ? `${d}.${m}.${y}` : iso;
+    }
+
+    function formatCandleDate(dateStr) {
+      if (!dateStr) return '';
+      const d = new Date(dateStr);
+      return isNaN(d.getTime()) ? dateStr : d.toLocaleDateString('pl-PL');
+    }
+
+    function resizeImage(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 450;
+            let { width, height } = img;
+            if (width > height && width > maxDim) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else if (height > maxDim) {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL('image/jpeg', 0.75));
+          };
+          img.onerror = reject;
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function renderGrid(filter = '') {
+      const grid = document.getElementById('petsGrid');
+      const query = filter.trim().toLowerCase();
+      const filtered = pets.filter(p => p.name.toLowerCase().includes(query));
+
+      if (filtered.length === 0) {
+        const msg = query
+          ? 'Nie znaleziono żadnego pupila pasującego do wyszukiwania.'
+          : 'Nie dodano jeszcze żadnego pupila. Bądź pierwszą osobą, która stworzy miejsce pamięci.';
+        grid.innerHTML = `<div class="empty-state">${msg}</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(pet => `
+        <article class="card">
+          <div class="card-img-wrap" onclick="openPetDetail('${pet.id}')">
+            <img src="${pet.photo}" alt="${escapeHtml(pet.name)}" />
+            <div class="candle-badge">🕯️ ${(pet.candles || []).length}</div>
+          </div>
+          <div class="card-body">
+            <h2 class="pet-name">${escapeHtml(pet.name)}</h2>
+            <div class="pet-dates">${formatDate(pet.birth_date)} – ${formatDate(pet.death_date)}</div>
+            <p class="pet-epitaph">${pet.epitaph ? `„${escapeHtml(pet.epitaph)}”` : 'Na zawsze w pamięci.'}</p>
+            <div class="card-actions">
+              <button class="btn btn-secondary" onclick="openPetDetail('${pet.id}')">Zobacz</button>
+              <button class="btn btn-primary" onclick="openPetDetail('${pet.id}', true)">🕯️ Zapal świeczkę</button>
+            </div>
+          </div>
+        </article>
+      `).join('');
+    }
+
+    function openPetDetail(petId, focusCandle = false) {
+      activePetId = petId;
+      const pet = pets.find(p => p.id === petId);
+      if (!pet) return;
+
+      document.getElementById('detailContent').innerHTML = `
+        <div class="detail-header">
+          <img src="${pet.photo}" alt="${escapeHtml(pet.name)}" />
+          <div>
+            <h2 style="margin-bottom: 4px;">${escapeHtml(pet.name)}</h2>
+            <div style="color: var(--text-muted); font-size: 0.92rem; margin-bottom: 6px;">
+              ${formatDate(pet.birth_date)} – ${formatDate(pet.death_date)}
+            </div>
+            ${pet.epitaph ? `<p style="font-style: italic; color: #d5d8e0; font-size: 0.95rem;">„${escapeHtml(pet.epitaph)}”</p>` : ''}
+          </div>
+        </div>
+      `;
+
+      renderCandlesList(pet);
+      document.getElementById('petDetailModal').classList.add('open');
+
+      if (focusCandle) {
+        document.getElementById('candleAuthor').focus();
+      }
+    }
+
+    function renderCandlesList(pet) {
+      const section = document.getElementById('candlesListSection');
+      const candles = pet.candles || [];
+
+      if (candles.length === 0) {
+        section.innerHTML = `
+          <div class="candles-section-title">Zapalone świeczki (0)</div>
+          <p style="color: var(--text-muted); font-size: 0.9rem;">Nikt jeszcze nie zapalił tu świeczki. Bądź pierwszą osobą.</p>
+        `;
+        return;
+      }
+
+      section.innerHTML = `
+        <div class="candles-section-title">Zapalone świeczki (${candles.length})</div>
+        <div class="candles-list">
+          ${candles.map(c => `
+            <div class="candle-card">
+              <div class="candle-icon">
+                <div class="candle-flame"></div>
+                <div class="candle-wick"></div>
+                <div class="candle-wax"></div>
+              </div>
+              <div class="candle-author">${escapeHtml(c.author || 'Anonim')}</div>
+              ${c.message ? `<div class="candle-msg">„${escapeHtml(c.message)}”</div>` : ''}
+              <div class="candle-date">${escapeHtml(formatCandleDate(c.created_at))}</div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    document.getElementById('openAddPetBtn').addEventListener('click', () => {
+      document.getElementById('addPetModal').classList.add('open');
+    });
+
+    document.querySelectorAll('[data-close]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById(btn.dataset.close).classList.remove('open');
+      });
+    });
+
+    document.querySelectorAll('.modal-overlay').forEach(overlay => {
+      overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) overlay.classList.remove('open');
+      });
+    });
+
+    document.getElementById('petPhoto').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      uploadedPhotoData = await resizeImage(file);
+      const preview = document.getElementById('photoPreview');
+      preview.src = uploadedPhotoData;
+      preview.style.display = 'block';
+    });
+
+    document.getElementById('addPetForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!uploadedPhotoData) {
+        alert('Wybierz zdjęcie swojego zwierzaka.');
+        return;
+      }
+
+      const btn = document.getElementById('savePetBtn');
+      btn.disabled = true;
+      btn.textContent = 'Zapisywanie...';
+
+      try {
+        const payload = {
+          name: document.getElementById('petName').value.trim(),
+          birth_date: document.getElementById('petBirth').value || '',
+          death_date: document.getElementById('petDeath').value,
+          epitaph: document.getElementById('petEpitaph').value.trim(),
+          photo: uploadedPhotoData
+        };
+
+        let createdPet;
+        if (useSupabase) {
+          const { data, error } = await sb.from('pets').insert([payload]).select().single();
+          if (error) throw error;
+          createdPet = { ...data, candles: [] };
+        } else {
+          createdPet = {
+            id: 'pet-' + Date.now(),
+            ...payload,
+            created_at: new Date().toISOString(),
+            candles: []
+          };
+        }
+
+        pets.unshift(createdPet);
+        saveLocalPets();
+        renderGrid(document.getElementById('searchInput').value);
+
+        e.target.reset();
+        uploadedPhotoData = '';
+        document.getElementById('photoPreview').style.display = 'none';
+        document.getElementById('addPetModal').classList.remove('open');
+      } catch (err) {
+        console.error(err);
+        alert('Nie udało się zapisać wspomnień. Spróbuj ponownie.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Stwórz miejsce pamięci';
+      }
+    });
+
+    document.querySelectorAll('.mode-option').forEach(opt => {
+      opt.addEventListener('click', () => {
+        document.querySelectorAll('.mode-option').forEach(o => o.classList.remove('active'));
+        opt.classList.add('active');
+        candleMode = opt.dataset.mode;
+
+        const msgGroup = document.getElementById('candleMessageGroup');
+        const msgInput = document.getElementById('candleMessage');
+        if (candleMode === 'message') {
+          msgGroup.style.display = 'block';
+          msgInput.required = true;
+        } else {
+          msgGroup.style.display = 'none';
+          msgInput.required = false;
+          msgInput.value = '';
+        }
+      });
+    });
+
+    document.getElementById('lightCandleForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const pet = pets.find(p => p.id === activePetId);
+      if (!pet) return;
+
+      const btn = document.getElementById('saveCandleBtn');
+      btn.disabled = true;
+      btn.textContent = 'Zapalanie...';
+
+      try {
+        const payload = {
+          pet_id: activePetId,
+          author: document.getElementById('candleAuthor').value.trim() || 'Anonim',
+          message: candleMode === 'message' ? document.getElementById('candleMessage').value.trim() : ''
+        };
+
+        let createdCandle;
+        if (useSupabase) {
+          const { data, error } = await sb.from('candles').insert([payload]).select().single();
+          if (error) throw error;
+          createdCandle = data;
+        } else {
+          createdCandle = {
+            id: 'candle-' + Date.now(),
+            ...payload,
+            created_at: new Date().toISOString()
+          };
+        }
+
+        pet.candles = pet.candles || [];
+        pet.candles.unshift(createdCandle);
+        saveLocalPets();
+        renderCandlesList(pet);
+        renderGrid(document.getElementById('searchInput').value);
+        e.target.reset();
+      } catch (err) {
+        console.error(err);
+        alert('Nie udało się zapalić świeczki. Spróbuj ponownie.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Zapal świeczkę';
+      }
+    });
+
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      renderGrid(e.target.value);
+    });
+
+    loadPets();
+  </script>
+</body>
+</html>
