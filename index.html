@@ -560,60 +560,10 @@
   </div>
 
   <script>
-    // =========================================================================
-    // KONFIGURACJA BAZY DANYCH SUPABASE
-    // Wklej swoje dane z Supabase (Project Settings -> API), żeby wszyscy
-    // odwiedzający widzieli te same zwierzaki i świeczki:
-    // =========================================================================
-    const SUPABASE_URL = 'TUTAJ_WKLEJ_PROJECT_URL';
-    const SUPABASE_KEY = 'TUTAJ_WKLEJ_ANON_LUB_PUBLISHABLE_KEY';
+    const SUPABASE_URL = 'https://nrrvwtgywdyqmtlhxnhy.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_DBzimuxI1YsvF8QWAtPLWQ_RUI_4lUS';
 
-    const useSupabase =
-      SUPABASE_URL.startsWith('https://') &&
-      !SUPABASE_URL.includes('TUTAJ_') &&
-      !SUPABASE_KEY.includes('TUTAJ_');
-
-    const sb = useSupabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
-    const STORAGE_KEY = 'teczowy_most_pets_v2';
-
-    function createPlaceholderAvatar(emoji, bg1, bg2) {
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
-        <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="${bg1}"/><stop offset="100%" stop-color="${bg2}"/>
-        </linearGradient></defs>
-        <rect width="400" height="300" fill="url(#g)"/>
-        <text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-size="110">${emoji}</text>
-      </svg>`;
-      return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
-    }
-
-    const DEFAULT_PETS = [
-      {
-        id: 'sample-1',
-        name: 'Burek',
-        birth_date: '2011-05-14',
-        death_date: '2024-10-03',
-        epitaph: 'Najwierniejszy przyjaciel i miłośnik długich spacerów po lesie.',
-        photo: createPlaceholderAvatar('🐕', '#2b3240', '#191d26'),
-        created_at: '2024-10-04T10:00:00Z',
-        candles: [
-          { id: 'c1', author: 'Kasia', message: 'Biegaj szczęśliwy za Tęczowym Mostem!', created_at: '2024-10-04T12:00:00Z' },
-          { id: 'c2', author: 'Anonim', message: '', created_at: '2024-11-12T15:00:00Z' }
-        ]
-      },
-      {
-        id: 'sample-2',
-        name: 'Luna',
-        birth_date: '2014-08-20',
-        death_date: '2025-01-19',
-        epitaph: 'Twoje mruczenie zawsze uspokajało cały dom. Bardzo tęsknimy.',
-        photo: createPlaceholderAvatar('🐈', '#352b3b', '#1c1821'),
-        created_at: '2025-01-20T09:00:00Z',
-        candles: [
-          { id: 'c3', author: 'Marek', message: 'Śpij spokojnie, maleńka.', created_at: '2025-01-20T14:00:00Z' }
-        ]
-      }
-    ];
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
     let pets = [];
     let activePetId = null;
@@ -621,43 +571,24 @@
     let uploadedPhotoData = '';
 
     async function loadPets() {
-      if (useSupabase) {
-        const { data, error } = await sb
-          .from('pets')
-          .select('*, candles(*)')
-          .order('created_at', { ascending: false });
+      const { data, error } = await sb
+        .from('pets')
+        .select('*, candles(*)')
+        .order('created_at', { ascending: false });
 
-        if (error) {
-          console.error(error);
-          document.getElementById('petsGrid').innerHTML =
-            `<div class="empty-state">Błąd połączenia z bazą danych. Sprawdź konfigurację Supabase.</div>`;
-          return;
-        }
-
-        pets = (data || []).map(pet => ({
-          ...pet,
-          candles: (pet.candles || []).sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
-        }));
-      } else {
-        try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (!raw) {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_PETS));
-            pets = [...DEFAULT_PETS];
-          } else {
-            pets = JSON.parse(raw);
-          }
-        } catch {
-          pets = [...DEFAULT_PETS];
-        }
+      if (error) {
+        console.error(error);
+        document.getElementById('petsGrid').innerHTML =
+          `<div class="empty-state">Błąd połączenia z bazą danych: ${escapeHtml(error.message)}</div>`;
+        return;
       }
+
+      pets = (data || []).map(pet => ({
+        ...pet,
+        candles: (pet.candles || []).sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+      }));
+
       renderGrid(document.getElementById('searchInput').value);
-    }
-
-    function saveLocalPets() {
-      if (!useSupabase) {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(pets));
-      }
     }
 
     function escapeHtml(text) {
@@ -840,22 +771,10 @@
           photo: uploadedPhotoData
         };
 
-        let createdPet;
-        if (useSupabase) {
-          const { data, error } = await sb.from('pets').insert([payload]).select().single();
-          if (error) throw error;
-          createdPet = { ...data, candles: [] };
-        } else {
-          createdPet = {
-            id: 'pet-' + Date.now(),
-            ...payload,
-            created_at: new Date().toISOString(),
-            candles: []
-          };
-        }
+        const { data, error } = await sb.from('pets').insert([payload]).select().single();
+        if (error) throw error;
 
-        pets.unshift(createdPet);
-        saveLocalPets();
+        pets.unshift({ ...data, candles: [] });
         renderGrid(document.getElementById('searchInput').value);
 
         e.target.reset();
@@ -906,22 +825,11 @@
           message: candleMode === 'message' ? document.getElementById('candleMessage').value.trim() : ''
         };
 
-        let createdCandle;
-        if (useSupabase) {
-          const { data, error } = await sb.from('candles').insert([payload]).select().single();
-          if (error) throw error;
-          createdCandle = data;
-        } else {
-          createdCandle = {
-            id: 'candle-' + Date.now(),
-            ...payload,
-            created_at: new Date().toISOString()
-          };
-        }
+        const { data, error } = await sb.from('candles').insert([payload]).select().single();
+        if (error) throw error;
 
         pet.candles = pet.candles || [];
-        pet.candles.unshift(createdCandle);
-        saveLocalPets();
+        pet.candles.unshift(data);
         renderCandlesList(pet);
         renderGrid(document.getElementById('searchInput').value);
         e.target.reset();
